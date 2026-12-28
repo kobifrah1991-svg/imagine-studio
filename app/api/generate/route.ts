@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ASPECTS, STYLES, buildPrompt, type Aspect } from "@/lib/prompt";
+import { translateOnServer } from "@/lib/translate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -76,7 +77,11 @@ export async function POST(req: Request) {
     ? Math.abs(Math.floor(seedNum)) % 2_000_000_000
     : Math.floor(Math.random() * 1_000_000_000);
 
-  const fullPrompt = buildPrompt(prompt, styleId);
+  // The image models understand only English.
+  const english = await translateOnServer(prompt);
+  if (!english) return jsonError(503, "TRANSLATE", "התרגום לאנגלית לא זמין כרגע. נסה שוב בעוד רגע, או כתוב את התיאור באנגלית.");
+
+  const fullPrompt = buildPrompt(english, styleId);
 
   // 1. Fast engine first: seconds per image, no waiting window.
   const fast = await requestFastImage(fullPrompt);

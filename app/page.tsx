@@ -10,6 +10,7 @@ import { loadAll, removeItem, saveItem, type StoredItem } from "@/lib/db";
 import { downloadItem } from "@/lib/download";
 import { ApiError, dataUrlToBlob, fitToAspect, requestImage } from "@/lib/generate-client";
 import { buildPrompt, type Aspect, type Mode, type Motion } from "@/lib/prompt";
+import { knownEnglish, translateInBrowser } from "@/lib/translate";
 
 type Status = { title: string; detail?: string; progress?: number };
 type KeyInfo = { fastEngine?: boolean; hasKey: boolean; imageModel: string } | null;
@@ -138,8 +139,9 @@ export default function Page() {
 
   const generateImageOnce = useCallback(
     async (text: string, aspectValue: Aspect, styleId: string, seed: number, title: string) => {
-      // The free image model understands only English: translate a Hebrew prompt first.
-      const promptText = await toEnglishPrompt(text);
+      // Translates with Puter when signed in; otherwise the server translates a Hebrew prompt.
+      let promptText = knownEnglish(text) ?? (await toEnglishPrompt(text));
+      let translateTried = false;
       for (let attempt = 0; attempt < 3; attempt++) {
         const ok = await waitForFreeQuota(title);
         if (!ok) throw new ApiError(CANCEL_MESSAGE, "CANCELLED");
@@ -151,6 +153,23 @@ export default function Page() {
           }
           return result;
         } catch (err) {
+          if (err instanceof ApiError && err.code === "TRANSLATE" && !translateTried) {
+            translateTried = true;
+            setStatus({ title, detail: "מתרגם את התיאור לאנגלית…" });
+            const english = await translateInBrowser(text, async (seconds) => {
+              for (let left = seconds + 1; left > 0; left--) {
+                if (cancelRef.current) return false;
+                setStatus({ title, detail: `ממתין לתרגום החינמי: ${left} שניות` });
+                await sleep(1000);
+              }
+              return !cancelRef.current;
+            });
+            if (cancelRef.current) throw new ApiError(CANCEL_MESSAGE, "CANCELLED");
+            if (!english) throw err;
+            promptText = english;
+            attempt--;
+            continue;
+          }
           if (err instanceof ApiError && err.code === "RATE_LIMIT" && attempt < 2) {
             const seconds = Math.max(err.retryAfter || 45, 5);
             freeCooldownRef.current = Date.now() + seconds * 1000 + 500;
