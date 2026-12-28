@@ -108,16 +108,6 @@ button {
   white-space: nowrap;
 }
 
-.brand-tag {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 3px 9px;
-  white-space: nowrap;
-}
-
 .mode-pill {
   display: inline-flex;
   align-items: center;
@@ -795,10 +785,6 @@ button.card-media {
 @media (max-width: 720px) {
   .header {
     padding: 0 14px;
-  }
-
-  .brand-tag {
-    display: none;
   }
 
   .mode-pill {
