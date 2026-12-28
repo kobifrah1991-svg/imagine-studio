@@ -1,4 +1,4 @@
-# Imagine Studio · סקיטדרה מעבדות
+# Imagine Studio · סקיטדרה מעבדות (Scitedra Labs)
 
 אפליקציית Next.js בעברית (RTL) ליצירת תמונות ווידאו מתיאור טקסט, עם גלריה מקומית (IndexedDB).
 האתר החי: [imagine-studio-beqb15.freebuff.site](https://imagine-studio-beqb15.freebuff.site)
