@@ -1,2 +1,47 @@
-# imagine-studio
-Imagine Studio · סקיטדרה מעבדות (Scitedra Labs) — AI image and video studio with Hebrew UI, Cloudflare Workers AI (FLUX schnell), Pollinations fallback and a local gallery
+# Imagine Studio · סקיטדרה מעבדות
+
+אפליקציית Next.js בעברית (RTL) ליצירת תמונות ווידאו מתיאור טקסט, עם גלריה מקומית (IndexedDB).
+האתר החי: [imagine-studio-beqb15.freebuff.site](https://imagine-studio-beqb15.freebuff.site)
+
+## מה יש בפנים
+
+- **תמונות** — יצירה מטקסט בעברית או באנגלית, בחירת יחס תמונה (1:1, 16:9, 9:16 ועוד) ושמירה בגלריה.
+- **וידאו AI** — קליפ קצר דרך Puter.js (`minimax-h3-lite`), חינם ללא מפתח.
+- **וידאו מונפש** — תמונה שיצרת הופכת לקליפ עם תנועה (canvas + MediaRecorder).
+- **מנוע תמונות מהיר** — Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`) ראשון, עם נפילה חזרה ל-Pollinations החינמי.
+- **תרגום** — פרומפט בעברית מתורגם לאנגלית אוטומטית כשמחובר ל-Puter.
+- **גלריה** — נשמרת בדפדפן (IndexedDB), בלי שרת ובלי מסד נתונים.
+
+## הרצה מקומית
+
+```bash
+npm install
+npm run dev
+```
+
+האפליקציה עולה בכתובת `http://localhost:3000`.
+
+## משתני סביבה (אופציונליים)
+
+האפליקציה עובדת גם בלי שום מפתח. כדי להפעיל את המנוע המהיר או מכסה גדולה יותר, העתיקו את `.env.example` ל-`.env.local` ומלאו:
+
+| משתנה | תפקיד |
+|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | חשבון Cloudflare — מפעיל את FLUX.1 schnell (חינם, 10,000 נקודות ביום) |
+| `CLOUDFLARE_API_TOKEN` | טוקן API עם הרשאת Workers AI |
+| `POLLINATIONS_API_KEY` | מפתח Pollinations אופציונלי (בלעדיו משתמשים במכסה החינמית) |
+
+ב-Freebuff Sites משתנים אלה מוגדרים תחת Sites → Secrets. אין להעלות מפתחות לריפו.
+
+## פריסה
+
+- **Freebuff Sites** — `freebuff.open-next.config.ts` ו-`freebuff.wrangler.jsonc` נוצרים על ידי Freebuff Sites. הבנייה משתמשת ב-Next.js 16.4.6 כדי להתאים ל-`@opennextjs/cloudflare` 1.20.12.
+- **סקריפטים** — `npm run build`, `npm run typecheck`, `npm run start`.
+
+## מבנה הפרויקט
+
+- `app/page.tsx` — המסך הראשי.
+- `app/api/generate/route.ts` — יצירת תמונה (Cloudflare ואז Pollinations).
+- `app/api/status/route.ts` — מידע על המנוע הפעיל.
+- `components/` — תיבת הכתיבה, הגלריה והאייקונים.
+- `lib/` — קריאות למנוע התמונות, וידאו AI, הנפשה, גלריה ותרגום.
