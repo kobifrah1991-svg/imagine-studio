@@ -12,6 +12,7 @@ import {
   toAiVideoError,
   type Puter,
 } from "./ai-video";
+import { KEEP, promptRequest, usablePrompt, type Task } from "./edit-prompt";
 import { ASPECTS, buildPrompt, type Aspect } from "./prompt";
 import { translateInBrowser } from "./translate";
 
@@ -29,6 +30,9 @@ const MAX_VIDEO_BYTES = 32 * 1024 * 1024;
 export const MAX_VIDEO_SECONDS = 10;
 const IMAGE_SIDE = 1536;
 const PREVIEW_SIDE = 768;
+/** The free model takes pictures under 512x512 and answers with up to 1024. */
+const FREE_INPUT_SIDE = 511;
+const FREE_OUTPUT_SIDE = 1024;
 
 export const ACCEPTED_FILES = "image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm";
 
@@ -148,35 +152,12 @@ export async function readUpload(file: File): Promise<Upload> {
   return type.startsWith("video/") ? readVideo(file) : readImage(file);
 }
 
-type Task = "edit-image" | "edit-video" | "animate";
-
-const RULES: Record<Task, string> = {
-  "edit-image":
-    "The prompt drives an image EDITING model that receives the attached image. State the exact change, where it goes, and how it matches the light, perspective, scale and texture of the image. End by saying that everything not mentioned (faces, identity, pose, background, framing, text, colors) stays identical.",
-  "edit-video":
-    "The prompt drives a video EDITING model that receives the user's clip; the attached image is its first frame. State the exact change and that it holds steady in every frame. End by saying that everything not mentioned (people, faces, motion, timing, camera movement, background, audio) stays identical.",
-  animate:
-    "The prompt drives an image-to-video model that starts from the attached image. Describe the subject's motion, the camera movement and the mood the user asked for, in the order they happen. Keep the identity and look of the image.",
-};
-
-const KEEP: Record<Task, string> = {
-  "edit-image": "Edit the attached image. Make exactly this change and keep everything else identical: ",
-  "edit-video": "Edit the attached video. Make exactly this change in every frame and keep everything else, including motion and timing, identical: ",
-  animate: "Animate the attached image, keeping its subject and look. Do exactly this: ",
-};
-
 /**
  * Turns the user's instruction (Hebrew or English) into a professional English prompt,
  * written after looking at the uploaded picture. Falls back to a plain translation.
  */
 async function professionalPrompt(puter: Puter, instruction: string, upload: Upload, task: Task): Promise<string> {
-  const request = [
-    "You write prompts for professional visual AI tools. Rewrite the user's instruction as one precise English prompt.",
-    RULES[task],
-    "Do exactly what the user asked: never add, remove or soften a request, and never invent objects the user did not mention. Put any text that must appear in the result in quotes, in its original language.",
-    "Reply with the prompt only, at most 120 words, without notes.",
-    `User instruction: ${instruction.slice(0, 1800)}`,
-  ].join("\n\n");
+  const request = promptRequest(instruction, task);
 
   let timer = 0;
   try {
@@ -190,8 +171,7 @@ async function professionalPrompt(puter: Puter, instruction: string, upload: Upl
       }),
     ]);
     const text = replyText(reply);
-    // Quoted Hebrew (a sign, a caption) is fine; an answer without English is not.
-    if (text.length > 15 && text.length < 3000 && /[a-z]{3}/i.test(text)) return text;
+    if (usablePrompt(text)) return text;
   } catch {
     /* fall back to a plain translation */
   } finally {
@@ -248,6 +228,36 @@ async function runVideoEdit(puter: Puter, upload: Upload, prompt: string): Promi
   }
 }
 
+/** Edits an image on the site's own free daily allowance, without a sign-in. */
+async function runFreeImageEdit(upload: Upload, instruction: string, style: string): Promise<EditResult> {
+  const bmp = await createImageBitmap(upload.blob);
+  const form = new FormData();
+  try {
+    const scale = FREE_OUTPUT_SIDE / Math.max(bmp.width, bmp.height);
+    form.append("image", await drawScaled(bmp, bmp.width, bmp.height, FREE_INPUT_SIDE, "image/jpeg"), "image.jpg");
+    form.append("width", String(Math.round(bmp.width * scale)));
+    form.append("height", String(Math.round(bmp.height * scale)));
+  } finally {
+    bmp.close();
+  }
+  form.append("instruction", instruction);
+  form.append("style", style);
+
+  type Reply = { ok?: boolean; code?: string; message?: string; dataUrl?: string; prompt?: string };
+  let reply: Reply | null = null;
+  try {
+    const res = await fetch("/api/edit", { method: "POST", body: form, signal: AbortSignal.timeout(118_000) });
+    reply = (await res.json()) as Reply;
+  } catch {
+    /* reported below */
+  }
+  if (!reply?.ok || !reply.dataUrl) {
+    throw new AiVideoError(reply?.message || "העריכה החינמית לא ענתה. בדוק את החיבור ונסה שוב.", reply?.code || "UPSTREAM");
+  }
+  const blob = await (await fetch(reply.dataUrl)).blob();
+  return { blob, mime: blob.type, professionalPrompt: reply.prompt ?? "" };
+}
+
 export type EditOptions = {
   upload: Upload;
   instruction: string;
@@ -256,6 +266,8 @@ export type EditOptions = {
   /** For an uploaded clip: change the clip itself, or make a new one from its edited first frame. */
   videoMode: "source" | "frame";
   seconds: number;
+  /** Image edits only: the site's free allowance, or the visitor's Puter account. */
+  engine: "free" | "puter";
   onStep: (detail: string) => void;
   isCancelled: () => boolean;
 };
@@ -268,6 +280,12 @@ export async function editUpload(opts: EditOptions): Promise<EditResult | null> 
       `אפשר לערוך סרטון עד ${MAX_VIDEO_SECONDS} שניות, והסרטון הזה באורך ${Math.round(upload.seconds)}. קצר אותו ונסה שוב.`,
       "BAD_INPUT",
     );
+  }
+
+  if (output === "image" && opts.engine === "free") {
+    onStep("כותב פרומפט מקצועי ועורך את התמונה…");
+    const result = await runFreeImageEdit(upload, opts.instruction, opts.style);
+    return isCancelled() ? null : result;
   }
 
   onStep("מתחבר ל-Puter…");
