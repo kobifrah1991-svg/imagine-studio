@@ -6,7 +6,13 @@ import type { Aspect } from "./prompt";
 const FRAME_SIDE = 1280;
 const POLL_MS = 5_000;
 const MAX_WAIT_MS = 15 * 60_000;
-const MAX_ATTEMPTS = 6;
+/** The queue can stay full for hours, so give up quickly and let the visitor choose. */
+const MAX_ATTEMPTS = 2;
+
+/** The free engine cannot take work now; the visitor's Puter account can. */
+export function isFreeVideoDown(err: unknown): boolean {
+  return err instanceof AiVideoError && ["BUSY", "LIMIT", "AUTH", "TIMEOUT", "UPSTREAM"].includes(err.code);
+}
 
 export type FreeVideoOptions = {
   instruction: string;
@@ -84,7 +90,7 @@ export async function generateFreeVideo(
       throw new AiVideoError(task?.message || "מנוע הסרטונים החינמי לא ענה. בדוק את החיבור ונסה שוב.", task?.code || "UPSTREAM");
     }
     if (task.prompt) form.set("prompt", task.prompt);
-    await pause((task.retryAfter || 20) * 1000, (left) => onStep(`המנוע החינמי עמוס. ניסיון נוסף בעוד ${left} שניות`));
+    await pause((task.retryAfter || 15) * 1000, (left) => onStep(`המנוע החינמי עמוס. ניסיון נוסף בעוד ${left} שניות`));
   }
 
   const { id, frame = "", prompt = "" } = task;

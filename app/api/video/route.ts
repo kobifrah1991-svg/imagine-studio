@@ -35,7 +35,7 @@ function refusal(status: number, detail: string, prompt?: string) {
     return jsonError(429, "LIMIT", "המכסה החינמית של האתר לסרטונים נגמרה כרגע. אפשר לנסות מאוחר יותר או לעבור למנוע Puter.");
   }
   if (status === 429 || status === 503 || /queue_full/i.test(detail)) {
-    return jsonError(503, "BUSY", "מנוע הסרטונים החינמי עמוס כרגע. נסה שוב בעוד כמה דקות, או עבור למנוע Puter.", { retryAfter: 20, prompt });
+    return jsonError(503, "BUSY", "מנוע הסרטונים החינמי עמוס כרגע. נסה שוב מאוחר יותר, או עבור למנוע Puter.", { retryAfter: 15, prompt });
   }
   if (/moderat|sensitive|safety|nsfw|policy|violat/i.test(detail)) {
     return jsonError(422, "BLOCKED", "מסנן התוכן של המודל חסם את הבקשה. נסה לנסח אותה אחרת.");
