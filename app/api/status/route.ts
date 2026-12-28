@@ -10,6 +10,7 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     fastEngine,
+    freeVideo: Boolean(process.env.AGNES_API_KEY?.trim()),
     hasKey: Boolean(process.env.POLLINATIONS_API_KEY),
     imageModel: fastEngine
       ? "FLUX.1 schnell (Cloudflare Workers AI)"

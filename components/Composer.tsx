@@ -33,6 +33,10 @@ export type ComposerProps = {
   onRemoveUpload: () => void;
   editEngine: "free" | "puter";
   onEditEngine: (value: "free" | "puter") => void;
+  /** The site has a free video engine that needs no sign-in. */
+  freeVideo: boolean;
+  videoEngine: "free" | "puter";
+  onVideoEngine: (value: "free" | "puter") => void;
   videoEdit: "source" | "frame";
   onVideoEdit: (value: "source" | "frame") => void;
 };
@@ -66,6 +70,9 @@ export default function Composer(props: ComposerProps) {
     onRemoveUpload,
     editEngine,
     onEditEngine,
+    freeVideo,
+    videoEngine,
+    onVideoEngine,
     videoEdit,
     onVideoEdit,
   } = props;
@@ -113,10 +120,19 @@ export default function Composer(props: ComposerProps) {
 
   const canPickEngine = fastEngine && upload?.kind === "image" && mode === "image";
 
+  const canPickVideoEngine =
+    freeVideo &&
+    mode === "video" &&
+    (upload ? upload.kind === "image" || (videoEdit === "frame" && fastEngine) : useAiVideo);
+
   let hint: string;
   if (canPickEngine && editEngine === "free") {
     hint =
       "עריכה חינמית בלי התחברות, במכסה יומית משותפת לכל המבקרים. ההנחיות בעברית הופכות לפרומפט מקצועי באנגלית לפי התמונה. המודל מקבל עותק מוקטן, ולכן פרטים קטנים ופנים עלולים להשתנות. לדיוק גבוה יותר בחר Puter. התמונה נשלחת ל-Cloudflare.";
+  } else if (canPickVideoEngine && videoEngine === "free") {
+    hint = `וידאו AI חינמי בלי התחברות (מודל Agnes Video 2.5 Flash), במכסה משותפת לכל המבקרים. בשעות עומס צריך להמתין כמה דקות. ${
+      upload ? "התמונה וההנחיות נשלחות" : "התיאור נשלח"
+    } ל-Agnes AI, שעשויה להשתמש בהם לאימון מודלים, אז אל תשלח תוכן פרטי. אפשר לבחור Puter במקום.`;
   } else if (upload) {
     const cost =
       upload.kind === "video" && videoEdit === "source"
@@ -256,6 +272,20 @@ export default function Composer(props: ComposerProps) {
           </label>
         )}
 
+        {canPickVideoEngine && (
+          <label className="field">
+            <span className="field-label">מנוע</span>
+            <select
+              value={videoEngine}
+              onChange={(e) => onVideoEngine(e.target.value as "free" | "puter")}
+              aria-label="מנוע הסרטונים"
+            >
+              <option value="free">חינם · Agnes</option>
+              <option value="puter">חשבון Puter</option>
+            </select>
+          </label>
+        )}
+
         {upload?.kind === "video" && (
           <label className="field">
             <span className="field-label">שיטה</span>
@@ -326,7 +356,7 @@ export default function Composer(props: ComposerProps) {
             className={`toggle-chip ${aiVideo ? "active" : ""}`}
             aria-pressed={aiVideo}
             onClick={() => onAiVideo(!aiVideo)}
-            title="וידאו אמיתי ממודל AI (MiniMax H3 Lite) בחינם דרך Puter. כבוי = וידאו מונפש מיידי."
+            title="וידאו אמיתי ממודל AI. כבוי = וידאו מונפש מיידי."
           >
             <SparklesIcon size={14} /> וידאו AI
           </button>

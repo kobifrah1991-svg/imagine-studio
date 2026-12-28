@@ -8,13 +8,14 @@ import { CANCEL_MESSAGE, canRenderVideo, renderMotionVideo } from "@/lib/animate
 import { AiVideoError, generateAiVideo, toEnglishPrompt } from "@/lib/ai-video";
 import { loadAll, removeItem, saveItem, type StoredItem } from "@/lib/db";
 import { downloadItem } from "@/lib/download";
+import { generateFreeVideo } from "@/lib/free-video";
 import { editUpload, readUpload, type Upload } from "@/lib/edit";
 import { ApiError, dataUrlToBlob, fitToAspect, requestImage } from "@/lib/generate-client";
 import { buildPrompt, type Aspect, type Mode, type Motion } from "@/lib/prompt";
 import { knownEnglish, translateInBrowser } from "@/lib/translate";
 
 type Status = { title: string; detail?: string; progress?: number };
-type KeyInfo = { fastEngine?: boolean; hasKey: boolean; imageModel: string } | null;
+type KeyInfo = { fastEngine?: boolean; freeVideo?: boolean; hasKey: boolean; imageModel: string } | null;
 
 const SUGGESTIONS = [
   "חתול אסטרונאוט מרחף בתחנת חלל",
@@ -55,6 +56,7 @@ export default function Page() {
   const [canAnimate, setCanAnimate] = useState(true);
   const [upload, setUpload] = useState<Upload | null>(null);
   const [editEngine, setEditEngine] = useState<"free" | "puter">("free");
+  const [videoEngine, setVideoEngine] = useState<"free" | "puter">("free");
   const [videoEdit, setVideoEdit] = useState<"source" | "frame">("source");
 
   const busyRef = useRef(false);
@@ -67,6 +69,7 @@ export default function Page() {
 
   const hasKey = Boolean(info?.hasKey);
   const fastEngine = Boolean(info?.fastEngine);
+  const freeVideo = Boolean(info?.freeVideo);
 
   useEffect(() => {
     setCanAnimate(canRenderVideo());
@@ -194,6 +197,7 @@ export default function Page() {
 
   const runAiVideo = useCallback(
     async (text: string, aspectValue: Aspect, styleId: string, title: string, imageBlob?: Blob): Promise<boolean> => {
+      const free = freeVideo && videoEngine === "free";
       setStatus({
         title,
         detail: imageBlob
@@ -201,12 +205,25 @@ export default function Page() {
           : "המודל יוצר וידאו AI. זה יכול לקחת כמה דקות…",
       });
       try {
-        const result = await generateAiVideo({
-          prompt: buildPrompt(text, styleId),
-          aspect: aspectValue,
-          seconds: duration,
-          image: imageBlob,
-        });
+        const result = free
+          ? await generateFreeVideo({
+              instruction: text,
+              style: styleId,
+              aspect: aspectValue,
+              seconds: duration,
+              image: imageBlob,
+              onStep: (detail, progress) => setStatus({ title, detail, progress }),
+              isCancelled: () => cancelRef.current,
+            })
+          : {
+              ...(await generateAiVideo({
+                prompt: buildPrompt(text, styleId),
+                aspect: aspectValue,
+                seconds: duration,
+                image: imageBlob,
+              })),
+              professionalPrompt: undefined,
+            };
         if (cancelRef.current) return true;
         await addItem({
           kind: "video",
@@ -216,6 +233,7 @@ export default function Page() {
           blob: result.blob,
           mime: result.mime,
           aiVideo: true,
+          professionalPrompt: result.professionalPrompt,
           durationMs: duration * 1000,
         });
         return true;
@@ -226,7 +244,7 @@ export default function Page() {
         return false;
       }
     },
-    [addItem, duration, showToast],
+    [addItem, duration, freeVideo, showToast, videoEngine],
   );
 
   const animateImage = useCallback(
@@ -319,8 +337,10 @@ export default function Page() {
         videoMode: videoEdit,
         seconds: duration,
         engine: fastEngine ? editEngine : "puter",
-        onStep: (detail) => {
-          if (!stopped.value) setStatus({ title, detail });
+        // A new clip from an uploaded clip starts with a free edit of its first frame.
+        videoEngine: freeVideo && (source.kind === "image" || fastEngine) ? videoEngine : "puter",
+        onStep: (detail, progress) => {
+          if (!stopped.value) setStatus({ title, detail, progress });
         },
         isCancelled: () => stopped.value,
       });
@@ -508,6 +528,9 @@ export default function Page() {
           onRemoveUpload={() => setUpload(null)}
           editEngine={editEngine}
           onEditEngine={setEditEngine}
+          freeVideo={freeVideo}
+          videoEngine={videoEngine}
+          onVideoEngine={setVideoEngine}
           videoEdit={videoEdit}
           onVideoEdit={setVideoEdit}
         />
