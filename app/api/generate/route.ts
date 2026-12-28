@@ -16,10 +16,10 @@ const CF_SIZE = 1024;
 /** 1-8 steps, default is 4. More steps cost more of the daily allowance. */
 const CF_STEPS = 4;
 
-function jsonError(status: number, code: string, message: string, retryAfter?: number) {
+function jsonError(status: number, code: string, message: string, retryAfter?: number, english?: string) {
   const headers: Record<string, string> = {};
   if (retryAfter) headers["Retry-After"] = String(retryAfter);
-  return NextResponse.json({ ok: false, code, message, retryAfter: retryAfter || 0 }, { status, headers });
+  return NextResponse.json({ ok: false, code, message, retryAfter: retryAfter || 0, english }, { status, headers });
 }
 
 type FastImage = { dataUrl: string; width: number; height: number };
@@ -130,13 +130,14 @@ export async function POST(req: Request) {
         ? "אין יתרה או שיש חריגה במכסה בחשבון Pollinations. נסה שוב בעוד רגע."
         : "המנוע המהיר לא זמין כרגע, וגם המכסה החינמית של Pollinations מלאה. נסה שוב בעוד רגע.",
       retryAfter,
+      english,
     );
   }
   if (res.status === 401 || res.status === 403) {
     return jsonError(502, "AUTH", "מפתח ה-API של Pollinations אינו תקין או שאין לו הרשאה למודל הזה.");
   }
   if (res.status === 502 || res.status === 503) {
-    return jsonError(503, "BUSY", "המודל עמוס כרגע. נסה שוב בעוד כמה שניות.", 6);
+    return jsonError(503, "BUSY", "המודל עמוס כרגע. נסה שוב בעוד כמה שניות.", 6, english);
   }
   if (!res.ok) {
     return jsonError(502, "UPSTREAM", `יצירת התמונה נכשלה (שגיאה ${res.status}). נסה שוב.`);

@@ -148,7 +148,8 @@ export default function Page() {
         setStatus({ title, detail: "יוצר את התמונה…" });
         try {
           const result = await requestImage({ prompt: promptText, aspect: aspectValue, style: styleId, seed });
-          if (result.provider === "free" && !result.cached) {
+          // An image from the server leaves the visitor's own allowance untouched, so no wait.
+          if (result.provider === "visitor") {
             freeCooldownRef.current = Date.now() + 46_000;
           }
           return result;
