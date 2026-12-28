@@ -12,6 +12,7 @@ import {
   toAiVideoError,
   type Puter,
 } from "./ai-video";
+import { generateFreeVideo } from "./free-video";
 import { KEEP, promptRequest, usablePrompt, type Task } from "./edit-prompt";
 import { ASPECTS, buildPrompt, type Aspect } from "./prompt";
 import { translateInBrowser } from "./translate";
@@ -33,6 +34,10 @@ const PREVIEW_SIDE = 768;
 /** The free model takes pictures under 512x512 and answers with up to 1024. */
 const FREE_INPUT_SIDE = 511;
 const FREE_OUTPUT_SIDE = 1024;
+
+/** The user's request went into the frame itself, so the clip only needs motion. */
+const FRAME_MOTION =
+  "Bring this frame to life with natural, realistic motion that fits the scene. Keep the subject, look and framing steady.";
 
 export const ACCEPTED_FILES = "image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm";
 
@@ -268,7 +273,9 @@ export type EditOptions = {
   seconds: number;
   /** Image edits only: the site's free allowance, or the visitor's Puter account. */
   engine: "free" | "puter";
-  onStep: (detail: string) => void;
+  /** New clips only: the site's free allowance, or the visitor's Puter account. */
+  videoEngine: "free" | "puter";
+  onStep: (detail: string, progress?: number) => void;
   isCancelled: () => boolean;
 };
 
@@ -286,6 +293,32 @@ export async function editUpload(opts: EditOptions): Promise<EditResult | null> 
     onStep("כותב פרומפט מקצועי ועורך את התמונה…");
     const result = await runFreeImageEdit(upload, opts.instruction, opts.style);
     return isCancelled() ? null : result;
+  }
+
+  if (output === "video" && opts.videoEngine === "free" && !(upload.kind === "video" && opts.videoMode === "source")) {
+    let start = upload.still;
+    let instruction = opts.instruction;
+    let style = opts.style;
+    let edited = "";
+    if (upload.kind === "video") {
+      onStep("עורך את הפריים הראשון…");
+      const frame = await runFreeImageEdit({ ...upload, blob: upload.still }, instruction, style);
+      if (isCancelled()) return null;
+      start = frame.blob;
+      edited = frame.professionalPrompt;
+      instruction = FRAME_MOTION;
+      style = "none";
+    }
+    const clip = await generateFreeVideo({
+      instruction,
+      style,
+      aspect: upload.aspect,
+      seconds: opts.seconds,
+      image: start,
+      onStep,
+      isCancelled,
+    });
+    return { ...clip, professionalPrompt: edited || clip.professionalPrompt };
   }
 
   onStep("מתחבר ל-Puter…");
@@ -323,7 +356,7 @@ export async function editUpload(opts: EditOptions): Promise<EditResult | null> 
     onStep("עורך את הפריים הראשון…");
     start = await runImageEdit(puter, upload.still, prompt);
     if (isCancelled()) return null;
-    motion = "Bring this frame to life with natural, realistic motion that fits the scene. Keep the subject, look and framing steady.";
+    motion = FRAME_MOTION;
   }
   onStep("יוצר את הסרטון. זה יכול לקחת כמה דקות…");
   const clip = await generateAiVideo({ prompt: motion, aspect: upload.aspect, seconds: opts.seconds, image: start });

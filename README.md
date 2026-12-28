@@ -6,7 +6,7 @@
 ## מה יש בפנים
 
 - **תמונות** — יצירה מטקסט בעברית או באנגלית, בחירת יחס תמונה (1:1, 16:9, 9:16 ועוד) ושמירה בגלריה.
-- **וידאו AI** — קליפ קצר דרך Puter.js (`minimax-h3-lite`), חינם ללא מפתח.
+- **וידאו AI** — כשמוגדר `AGNES_API_KEY`, קליפ של 4–8 שניות ב-720p עם Agnes Video 2.5 Flash, בלי התחברות ובמכסה משותפת לכל המבקרים (`app/api/video/route.ts`, `lib/free-video.ts`). אחרת, או בבחירת המבקר, דרך Puter.js (`minimax-h3-lite`) בחשבון שלו. Agnes מקבל תמונה רק ככתובת ציבורית, ולכן הפריים הראשון נשמר זמנית באחסון של האתר (`lib/frames.ts`) ונמחק כשהסרטון מוכן.
 - **וידאו מונפש** — תמונה שיצרת הופכת לקליפ עם תנועה (canvas + MediaRecorder).
 - **מנוע תמונות מהיר** — Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`) ראשון, עם נפילה חזרה ל-Pollinations החינמי.
 - **תרגום** — פרומפט בעברית מתורגם לאנגלית לכל מבקר ובלי התחברות (`lib/translate.ts`): בשרת דרך Cloudflare Workers AI (אם הוגדר) או Pollinations, ואם המכסה של השרת מלאה, בדפדפן במכסה של המבקר.
@@ -31,6 +31,7 @@ npm run dev
 |---|---|
 | `CLOUDFLARE_ACCOUNT_ID` | חשבון Cloudflare — מפעיל את FLUX.1 schnell ואת העריכה החינמית (חינם, 10,000 נקודות ביום) |
 | `CLOUDFLARE_API_TOKEN` | טוקן API עם הרשאת Workers AI |
+| `AGNES_API_KEY` | מפתח מ-platform.agnes-ai.com — מפעיל וידאו AI חינמי. המודל חינמי במבצע לזמן מוגבל; במסלול החינמי Agnes עשויה לאמן מודלים על התוכן |
 | `POLLINATIONS_API_KEY` | מפתח Pollinations אופציונלי (בלעדיו משתמשים במכסה החינמית) |
 
 ב-Freebuff Sites משתנים אלה מוגדרים תחת Sites → Secrets. אין להעלות מפתחות לריפו.
@@ -45,6 +46,7 @@ npm run dev
 - `app/page.tsx` — המסך הראשי.
 - `app/api/generate/route.ts` — יצירת תמונה (Cloudflare ואז Pollinations).
 - `app/api/edit/route.ts` — עריכת תמונה חינמית (Cloudflare).
+- `app/api/video/route.ts` — וידאו AI חינמי (Agnes): התחלה, התקדמות והורדה.
 - `app/api/status/route.ts` — מידע על המנוע הפעיל.
 - `components/` — תיבת הכתיבה, הגלריה והאייקונים.
 - `lib/` — קריאות למנוע התמונות, וידאו AI, הנפשה, גלריה ותרגום.

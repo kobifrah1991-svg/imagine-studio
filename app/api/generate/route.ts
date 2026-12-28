@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ASPECTS, STYLES, buildPrompt, type Aspect } from "@/lib/prompt";
+import { fromOtherSite } from "@/lib/same-origin";
 import { translateOnServer } from "@/lib/translate";
 
 export const runtime = "nodejs";
@@ -59,6 +60,8 @@ async function requestFastImage(prompt: string): Promise<FastImage | null> {
 }
 
 export async function POST(req: Request) {
+  if (fromOtherSite(req)) return jsonError(403, "FORBIDDEN", "בקשה לא מורשית.");
+
   let body: { prompt?: unknown; aspect?: unknown; style?: unknown; seed?: unknown };
   try {
     body = await req.json();
