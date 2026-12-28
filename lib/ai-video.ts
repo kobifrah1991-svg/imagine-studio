@@ -3,11 +3,13 @@ import { aspectInfo, type Aspect } from "./prompt";
 /**
  * Cheapest video model on Puter (MiniMax H3 Lite), chosen so the free monthly
  * Puter allowance covers short clips. It makes video from text and from a still image.
- * The free allowance is small ($0.50 a month), so we ask for the 480p tier;
+ * The free allowance is small (1,000 credits a month), so we ask for the 480p tier;
  * Puter shortens the clip when the remaining allowance cannot cover it.
  */
 export const AI_VIDEO_MODEL = "minimax-h3-lite";
 export const AI_VIDEO_SIZE = "480p";
+/** The model's shortest clip, 4 seconds, in Puter credits (about 6,000 credits to a dollar). */
+export const MIN_CLIP_CREDITS = 600;
 
 type PuterVideo = {
   src?: string;
@@ -24,7 +26,11 @@ export type Puter = {
       (prompt: string, media: File, testMode: boolean, options?: Record<string, unknown>): Promise<unknown>;
     };
   };
-  auth?: { isSignedIn?: () => boolean; signIn?: () => Promise<unknown> };
+  auth?: {
+    isSignedIn?: () => boolean;
+    signIn?: () => Promise<unknown>;
+    getMonthlyUsage?: () => Promise<{ allowanceInfo?: { remaining?: unknown } } | undefined>;
+  };
   net?: { fetch?: (url: string, init?: RequestInit) => Promise<Response> };
   fs?: { read?: (path: string) => Promise<Blob>; delete?: (path: string) => Promise<unknown> };
 };
@@ -62,6 +68,26 @@ export function isSignedInToPuter(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Puter credits left this month, or null when Puter does not say. */
+export async function creditsLeft(puter: Puter): Promise<number | null> {
+  try {
+    const usage = await Promise.race([
+      puter.auth?.getMonthlyUsage?.(),
+      new Promise<undefined>((resolve) => window.setTimeout(() => resolve(undefined), 5_000)),
+    ]);
+    const left = usage?.allowanceInfo?.remaining;
+    return typeof left === "number" && Number.isFinite(left) ? Math.max(0, Math.floor(left)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "need" reads like: "לעריכת תמונה נדרשות כ-240 נקודות". */
+export function fundsError(need: string, left: number | null): AiVideoError {
+  const have = left === null ? "אין מספיק נקודות בחשבון Puter" : `נשארו לך ${left.toLocaleString("en-US")} נקודות ב-Puter`;
+  return new AiVideoError(`${have}. ${need}. המכסה החינמית מתחדשת פעם בחודש.`, "insufficient_funds");
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -144,7 +170,7 @@ export function toAiVideoError(err: unknown): AiVideoError {
   } else if (code === "unsupported_origin") {
     message = "הכתובת הזאת לא מורשית להשתמש ב-Puter.";
   } else if (code === "insufficient_funds" || why === "insufficient_funds") {
-    message = "אין מספיק יתרה בחשבון Puter לוידאו באורך הזה. אפשר לנסות סרטון קצר יותר.";
+    message = "אין מספיק נקודות בחשבון Puter.";
   } else if (why === "moderation_flagged" || code === "moderation_flagged") {
     message = "הבקשה נדחתה על ידי מסנן התוכן. נסה תיאור אחר.";
   } else if (code === "upstream_timeout") {
@@ -158,6 +184,7 @@ export function toAiVideoError(err: unknown): AiVideoError {
   } else if (raw) {
     message = raw;
   }
+  if (why === "insufficient_funds") return new AiVideoError(message, why);
   return new AiVideoError(message, code || why || "ERROR");
 }
 
@@ -260,7 +287,12 @@ async function generateWithSize(puter: Puter, opts: AiVideoOptions, size: string
   try {
     result = await puter.ai!.txt2vid!(options);
   } catch (err) {
-    throw toAiVideoError(err);
+    const error = toAiVideoError(err);
+    // Puter already shortens a clip to fit, so this means even 4 seconds do not.
+    if (error.code === "insufficient_funds") {
+      throw fundsError(`לסרטון הקצר ביותר, 4 שניות, נדרשות כ-${MIN_CLIP_CREDITS}`, await creditsLeft(puter));
+    }
+    throw error;
   }
 
   return collectClip(puter, result, path);
