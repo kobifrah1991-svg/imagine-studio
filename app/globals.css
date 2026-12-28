@@ -412,6 +412,20 @@ button {
   color: var(--dim);
 }
 
+.offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+}
+
 /* ---------- Suggestions ---------- */
 
 .suggestions {

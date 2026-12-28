@@ -37,6 +37,8 @@ export type ComposerProps = {
   freeVideo: boolean;
   videoEngine: "free" | "puter";
   onVideoEngine: (value: "free" | "puter") => void;
+  /** The free video engine just turned a clip down. */
+  offerPuter: boolean;
   videoEdit: "source" | "frame";
   onVideoEdit: (value: "source" | "frame") => void;
 };
@@ -73,6 +75,7 @@ export default function Composer(props: ComposerProps) {
     freeVideo,
     videoEngine,
     onVideoEngine,
+    offerPuter,
     videoEdit,
     onVideoEdit,
   } = props;
@@ -130,9 +133,11 @@ export default function Composer(props: ComposerProps) {
     hint =
       "עריכה חינמית בלי התחברות, במכסה יומית משותפת לכל המבקרים. ההנחיות בעברית הופכות לפרומפט מקצועי באנגלית לפי התמונה. המודל מקבל עותק מוקטן, ולכן פרטים קטנים ופנים עלולים להשתנות. לדיוק גבוה יותר בחר Puter. התמונה נשלחת ל-Cloudflare.";
   } else if (canPickVideoEngine && videoEngine === "free") {
-    hint = `וידאו AI חינמי בלי התחברות (מודל Agnes Video 2.5 Flash), במכסה משותפת לכל המבקרים. בשעות עומס צריך להמתין כמה דקות. ${
+    hint = `וידאו AI חינמי בלי התחברות (מודל Agnes Video 2.5 Flash), במכסה משותפת לכל המבקרים. ${
+      upload ? "כשהמנוע עמוס אפשר לעבור ל-Puter." : "כשהמנוע עמוס נוצר במקומו וידאו מונפש."
+    } ${
       upload ? "התמונה וההנחיות נשלחות" : "התיאור נשלח"
-    } ל-Agnes AI, שעשויה להשתמש בהם לאימון מודלים, אז אל תשלח תוכן פרטי. אפשר לבחור Puter במקום.`;
+    } ל-Agnes AI, שעשויה להשתמש בהם לאימון מודלים, אז אל תשלח תוכן פרטי.`;
   } else if (upload) {
     const cost =
       upload.kind === "video" && videoEdit === "source"
@@ -372,6 +377,15 @@ export default function Composer(props: ComposerProps) {
           </button>
         )}
       </div>
+
+      {offerPuter && !busy && canPickVideoEngine && videoEngine === "free" && (
+        <div className="offer" role="note">
+          <span>המנוע החינמי לא זמין כרגע. אפשר ליצור את הסרטון עם חשבון Puter חינמי.</span>
+          <button type="button" className="soft-btn" onClick={() => onVideoEngine("puter")}>
+            עבור ל-Puter
+          </button>
+        </div>
+      )}
 
       <p className="hint">{hint}</p>
     </section>

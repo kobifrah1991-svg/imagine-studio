@@ -8,7 +8,7 @@ import { CANCEL_MESSAGE, canRenderVideo, renderMotionVideo } from "@/lib/animate
 import { AiVideoError, generateAiVideo, toEnglishPrompt } from "@/lib/ai-video";
 import { loadAll, removeItem, saveItem, type StoredItem } from "@/lib/db";
 import { downloadItem } from "@/lib/download";
-import { generateFreeVideo } from "@/lib/free-video";
+import { generateFreeVideo, isFreeVideoDown } from "@/lib/free-video";
 import { editUpload, readUpload, type Upload } from "@/lib/edit";
 import { ApiError, dataUrlToBlob, fitToAspect, requestImage } from "@/lib/generate-client";
 import { buildPrompt, type Aspect, type Mode, type Motion } from "@/lib/prompt";
@@ -57,6 +57,8 @@ export default function Page() {
   const [upload, setUpload] = useState<Upload | null>(null);
   const [editEngine, setEditEngine] = useState<"free" | "puter">("free");
   const [videoEngine, setVideoEngine] = useState<"free" | "puter">("free");
+  /** Offers Puter after the free video engine turned a clip down. */
+  const [offerPuter, setOfferPuter] = useState(false);
   const [videoEdit, setVideoEdit] = useState<"source" | "frame">("source");
 
   const busyRef = useRef(false);
@@ -239,6 +241,7 @@ export default function Page() {
         return true;
       } catch (err) {
         if (cancelRef.current) return true;
+        if (free && isFreeVideoDown(err)) setOfferPuter(true);
         const reason = err instanceof AiVideoError ? err.message : "יצירת הווידאו ב-AI נכשלה.";
         showToast(`${reason} נוצר וידאו מונפש במקום.`);
         return false;
@@ -365,6 +368,7 @@ export default function Page() {
         professionalPrompt: result.professionalPrompt,
       });
     } catch (err) {
+      if (output === "video" && freeVideo && videoEngine === "free" && isFreeVideoDown(err)) setOfferPuter(true);
       showToast(err instanceof Error && err.message ? err.message : "העריכה נכשלה. נסה שוב.");
     } finally {
       stopped.value = true;
@@ -530,7 +534,11 @@ export default function Page() {
           onEditEngine={setEditEngine}
           freeVideo={freeVideo}
           videoEngine={videoEngine}
-          onVideoEngine={setVideoEngine}
+          onVideoEngine={(value) => {
+            setVideoEngine(value);
+            setOfferPuter(false);
+          }}
+          offerPuter={offerPuter}
           videoEdit={videoEdit}
           onVideoEdit={setVideoEdit}
         />
