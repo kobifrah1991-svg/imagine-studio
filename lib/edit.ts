@@ -14,7 +14,9 @@ import {
 } from "./ai-video";
 import { generateFreeVideo } from "./free-video";
 import { KEEP, promptRequest, usablePrompt, type Task } from "./edit-prompt";
+import { resizeImage } from "./generate-client";
 import { ASPECTS, buildPrompt, type Aspect } from "./prompt";
+import { qualityInfo, type Quality } from "./quality";
 import { translateInBrowser } from "./translate";
 
 /** Edits a still image and follows the instruction closely; about $0.03 an image. */
@@ -31,9 +33,8 @@ const MAX_VIDEO_BYTES = 32 * 1024 * 1024;
 export const MAX_VIDEO_SECONDS = 10;
 const IMAGE_SIDE = 1536;
 const PREVIEW_SIDE = 768;
-/** The free model takes pictures under 512x512 and answers with up to 1024. */
+/** The free model takes pictures under 512x512. */
 const FREE_INPUT_SIDE = 511;
-const FREE_OUTPUT_SIDE = 1024;
 
 /** The user's request went into the frame itself, so the clip only needs motion. */
 const FRAME_MOTION =
@@ -54,7 +55,7 @@ export type Upload = {
   seconds: number;
 };
 
-export type EditResult = { blob: Blob; mime: string; professionalPrompt: string };
+export type EditResult = { blob: Blob; mime: string; professionalPrompt: string; size?: [number, number] };
 
 function nearestAspect(width: number, height: number): Aspect {
   const ratio = Math.log(width / height);
@@ -234,11 +235,17 @@ async function runVideoEdit(puter: Puter, upload: Upload, prompt: string): Promi
 }
 
 /** Edits an image on the site's own free daily allowance, without a sign-in. */
-async function runFreeImageEdit(upload: Upload, instruction: string, style: string): Promise<EditResult> {
+async function runFreeImageEdit(
+  upload: Upload,
+  instruction: string,
+  style: string,
+  quality: Quality = "standard",
+): Promise<EditResult> {
+  const { render, output } = qualityInfo(quality);
   const bmp = await createImageBitmap(upload.blob);
   const form = new FormData();
   try {
-    const scale = FREE_OUTPUT_SIDE / Math.max(bmp.width, bmp.height);
+    const scale = render / Math.max(bmp.width, bmp.height);
     form.append("image", await drawScaled(bmp, bmp.width, bmp.height, FREE_INPUT_SIDE, "image/jpeg"), "image.jpg");
     form.append("width", String(Math.round(bmp.width * scale)));
     form.append("height", String(Math.round(bmp.height * scale)));
@@ -260,7 +267,10 @@ async function runFreeImageEdit(upload: Upload, instruction: string, style: stri
     throw new AiVideoError(reply?.message || "העריכה החינמית לא ענתה. בדוק את החיבור ונסה שוב.", reply?.code || "UPSTREAM");
   }
   const blob = await (await fetch(reply.dataUrl)).blob();
-  return { blob, mime: blob.type, professionalPrompt: reply.prompt ?? "" };
+  const professionalPrompt = reply.prompt ?? "";
+  if (quality === "standard") return { blob, mime: blob.type, professionalPrompt };
+  const done = await resizeImage(blob, output);
+  return { blob: done.blob, mime: done.blob.type, size: done.size, professionalPrompt };
 }
 
 export type EditOptions = {
@@ -273,6 +283,8 @@ export type EditOptions = {
   seconds: number;
   /** Image edits only: the site's free allowance, or the visitor's Puter account. */
   engine: "free" | "puter";
+  /** Free image edits only. */
+  quality: Quality;
   /** New clips only: the site's free allowance, or the visitor's Puter account. */
   videoEngine: "free" | "puter";
   onStep: (detail: string, progress?: number) => void;
@@ -291,7 +303,7 @@ export async function editUpload(opts: EditOptions): Promise<EditResult | null> 
 
   if (output === "image" && opts.engine === "free") {
     onStep("כותב פרומפט מקצועי ועורך את התמונה…");
-    const result = await runFreeImageEdit(upload, opts.instruction, opts.style);
+    const result = await runFreeImageEdit(upload, opts.instruction, opts.style, opts.quality);
     return isCancelled() ? null : result;
   }
 

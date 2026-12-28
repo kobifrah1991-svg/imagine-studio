@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { ACCEPTED_FILES, type Upload } from "@/lib/edit";
 import { ASPECTS, MOTIONS, STYLES, type Aspect, type Mode, type Motion } from "@/lib/prompt";
+import { QUALITIES, qualityInfo, qualityName, quotaCost, sizeFor, type Quality } from "@/lib/quality";
 import { ImageIcon, SparklesIcon, StopIcon, UploadIcon, VideoIcon, XIcon } from "./icons";
 
 export type ComposerProps = {
@@ -14,6 +15,8 @@ export type ComposerProps = {
   onAspect: (aspect: Aspect) => void;
   style: string;
   onStyle: (style: string) => void;
+  quality: Quality;
+  onQuality: (quality: Quality) => void;
   motion: Motion;
   onMotion: (motion: Motion) => void;
   duration: number;
@@ -53,6 +56,8 @@ export default function Composer(props: ComposerProps) {
     onAspect,
     style,
     onStyle,
+    quality,
+    onQuality,
     motion,
     onMotion,
     duration,
@@ -127,6 +132,21 @@ export default function Composer(props: ComposerProps) {
     freeVideo &&
     mode === "video" &&
     (upload ? upload.kind === "image" || (videoEdit === "frame" && fastEngine) : useAiVideo);
+
+  /** Only the site's own Cloudflare engine draws in a chosen size. */
+  const canPickQuality = fastEngine && mode === "image" && (!upload || (canPickEngine && editEngine === "free"));
+  const picked = qualityInfo(quality);
+  const shape = upload?.aspect ?? aspect;
+  const wide = shape === "16:9" || shape === "9:16";
+  let qualityHint = "";
+  if (canPickQuality && quality !== "standard") {
+    const cost = quotaCost(...sizeFor(shape, picked.render));
+    // An uploaded picture keeps its own shape, so only its long side is known here.
+    const size = upload ? `עד ${picked.output} פיקסלים בצד הארוך` : `${sizeFor(shape, picked.output).join("×")} פיקסלים`;
+    qualityHint = `איכות ${picked.label}: ${size}. ${
+      picked.output > picked.render ? "המודל יוצר ב-Full HD, והאתר מגדיל את התמונה בלי להוסיף פרטים חדשים. " : ""
+    }כל תמונה כזו מנצלת מהמכסה היומית כמו ${cost} תמונות רגילות.`;
+  }
 
   let hint: string;
   if (canPickEngine && editEngine === "free") {
@@ -316,6 +336,19 @@ export default function Composer(props: ComposerProps) {
           </select>
         </label>
 
+        {canPickQuality && (
+          <label className="field">
+            <span className="field-label">איכות</span>
+            <select value={quality} onChange={(e) => onQuality(e.target.value as Quality)} aria-label="איכות התמונה">
+              {QUALITIES.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {qualityName(q.id, wide)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
         {!upload && mode === "video" && !useAiVideo && (
           <label className="field">
             <span className="field-label">תנועה</span>
@@ -387,7 +420,7 @@ export default function Composer(props: ComposerProps) {
         </div>
       )}
 
-      <p className="hint">{hint}</p>
+      <p className="hint">{!upload && qualityHint ? qualityHint : `${qualityHint} ${hint}`.trim()}</p>
     </section>
   );
 }

@@ -54,3 +54,8 @@ export async function writePrompt(instruction: string, image: Blob, task: Task):
   const english = await translateOnServer(instruction);
   return english ? KEEP[task] + english : null;
 }
+
+/** The models answer with bare base64. */
+export function imageMime(base64: string): string {
+  return base64.startsWith("iVBOR") ? "image/png" : base64.startsWith("UklGR") ? "image/webp" : "image/jpeg";
+}

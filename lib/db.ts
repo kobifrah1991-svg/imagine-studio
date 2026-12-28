@@ -1,4 +1,5 @@
 import type { Aspect } from "./prompt";
+import type { Quality } from "./quality";
 
 export type StoredItem = {
   id: string;
@@ -17,6 +18,9 @@ export type StoredItem = {
   edited?: boolean;
   /** The English prompt the model received for an edit. */
   professionalPrompt?: string;
+  /** Set for images made in HD and up. */
+  quality?: Quality;
+  size?: [number, number];
 };
 
 const DB_NAME = "imagine-studio";

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { STYLES, buildPrompt } from "@/lib/prompt";
 import { fromOtherSite } from "@/lib/same-origin";
-import { cloudflareAi, writePrompt } from "@/lib/server-prompt";
+import { cloudflareAi, imageMime, writePrompt } from "@/lib/server-prompt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-/** Edits the image: about 126 of the 10,000 free daily Neurons for a 1024x1024 result. */
+/** Edits the image: about 126 of the 10,000 free daily Neurons for a 1024x1024 result, 1920 a side at most. */
 const EDIT_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 /** The browser sends a picture under 512x512, which is far below this. */
 const MAX_IMAGE_BYTES = 1024 * 1024;
@@ -18,11 +18,7 @@ function jsonError(status: number, code: string, message: string) {
 
 function side(value: FormDataEntryValue | null): number {
   const n = Math.round(Number(value) / 16) * 16;
-  return Number.isFinite(n) && n > 0 ? Math.min(1024, Math.max(256, n)) : 1024;
-}
-
-function imageMime(base64: string): string {
-  return base64.startsWith("iVBOR") ? "image/png" : base64.startsWith("UklGR") ? "image/webp" : "image/jpeg";
+  return Number.isFinite(n) && n > 0 ? Math.min(1920, Math.max(256, n)) : 1024;
 }
 
 /** Edits an uploaded image with Cloudflare Workers AI, on the site's free daily allowance. */

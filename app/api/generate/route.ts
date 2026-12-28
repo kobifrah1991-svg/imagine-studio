@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { ASPECTS, STYLES, buildPrompt, type Aspect } from "@/lib/prompt";
+import { qualityInfo, sizeFor } from "@/lib/quality";
 import { fromOtherSite } from "@/lib/same-origin";
+import { cloudflareAi, imageMime } from "@/lib/server-prompt";
 import { translateOnServer } from "@/lib/translate";
 
 export const runtime = "nodejs";
@@ -16,6 +18,8 @@ const CF_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const CF_SIZE = 1024;
 /** 1-8 steps, default is 4. More steps cost more of the daily allowance. */
 const CF_STEPS = 4;
+/** Draws in the size it is asked for, 256-1920 a side: about 104 Neurons a megapixel. */
+const CF_SIZED_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 
 function jsonError(status: number, code: string, message: string, retryAfter?: number, english?: string) {
   const headers: Record<string, string> = {};
@@ -59,10 +63,52 @@ async function requestFastImage(prompt: string): Promise<FastImage | null> {
   }
 }
 
+/**
+ * Makes one image in HD or Full HD. Returns null when that is not possible now (the caller
+ * then makes a standard image), or "blocked" when the model's content filter refused.
+ */
+async function requestSizedImage(
+  prompt: string,
+  seed: number,
+  width: number,
+  height: number,
+): Promise<FastImage | "blocked" | null> {
+  const ai = cloudflareAi();
+  if (!ai) return null;
+  // The model works in steps of 16 pixels; the browser trims the few extra rows.
+  const step = (side: number) => Math.min(1920, Math.ceil(side / 16) * 16);
+  const form = new FormData();
+  form.append("prompt", prompt.slice(0, 2048));
+  form.append("seed", String(seed));
+  form.append("width", String(step(width)));
+  form.append("height", String(step(height)));
+
+  try {
+    const res = await fetch(`${ai.base}/run/${CF_SIZED_MODEL}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ai.token}` },
+      body: form,
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => "")).slice(0, 500);
+      console.error("Cloudflare sized image failed", res.status, detail);
+      return /flagged|nsfw|safety|moderat/i.test(detail) ? "blocked" : null;
+    }
+    const data = (await res.json().catch(() => null)) as { result?: { image?: unknown } } | null;
+    const base64 = typeof data?.result?.image === "string" ? data.result.image : "";
+    if (base64.length < 100) return null;
+    return { dataUrl: `data:${imageMime(base64)};base64,${base64}`, width: step(width), height: step(height) };
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(req: Request) {
   if (fromOtherSite(req)) return jsonError(403, "FORBIDDEN", "בקשה לא מורשית.");
 
-  let body: { prompt?: unknown; aspect?: unknown; style?: unknown; seed?: unknown };
+  let body: { prompt?: unknown; aspect?: unknown; style?: unknown; seed?: unknown; quality?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -85,6 +131,18 @@ export async function POST(req: Request) {
   if (!english) return jsonError(503, "TRANSLATE", "התרגום לאנגלית לא זמין כרגע. נסה שוב בעוד רגע, או כתוב את התיאור באנגלית.");
 
   const fullPrompt = buildPrompt(english, styleId);
+
+  // 0. HD and up: an engine that draws in the requested size.
+  const quality = qualityInfo(body.quality);
+  if (quality.id !== "standard") {
+    const sized = await requestSizedImage(fullPrompt, seed, ...sizeFor(aspectId, quality.render));
+    if (sized === "blocked") {
+      return jsonError(422, "BLOCKED", "מסנן התוכן של המודל חסם את הבקשה. נסה לנסח אותה אחרת.");
+    }
+    if (sized) {
+      return NextResponse.json({ ok: true, ...sized, sized: true, seed, cached: false, provider: "cf", sourceUrl: "" });
+    }
+  }
 
   // 1. Fast engine first: seconds per image, no waiting window.
   const fast = await requestFastImage(fullPrompt);

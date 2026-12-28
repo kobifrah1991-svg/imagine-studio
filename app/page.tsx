@@ -10,8 +10,9 @@ import { loadAll, removeItem, saveItem, type StoredItem } from "@/lib/db";
 import { downloadItem } from "@/lib/download";
 import { generateFreeVideo, isFreeVideoDown } from "@/lib/free-video";
 import { editUpload, readUpload, type Upload } from "@/lib/edit";
-import { ApiError, dataUrlToBlob, fitToAspect, requestImage } from "@/lib/generate-client";
+import { ApiError, dataUrlToBlob, fitToAspect, requestImage, resizeImage } from "@/lib/generate-client";
 import { buildPrompt, type Aspect, type Mode, type Motion } from "@/lib/prompt";
+import { qualityInfo, sizeFor, type Quality } from "@/lib/quality";
 import { knownEnglish, translateInBrowser } from "@/lib/translate";
 
 type Status = { title: string; detail?: string; progress?: number };
@@ -54,6 +55,7 @@ export default function Page() {
   const [view, setView] = useState<GalleryEntry | null>(null);
   const [toast, setToast] = useState<{ id: number; msg: string } | null>(null);
   const [canAnimate, setCanAnimate] = useState(true);
+  const [quality, setQuality] = useState<Quality>("standard");
   const [upload, setUpload] = useState<Upload | null>(null);
   const [editEngine, setEditEngine] = useState<"free" | "puter">("free");
   const [videoEngine, setVideoEngine] = useState<"free" | "puter">("free");
@@ -147,16 +149,16 @@ export default function Page() {
   }, []);
 
   const generateImageOnce = useCallback(
-    async (text: string, aspectValue: Aspect, styleId: string, seed: number, title: string) => {
+    async (text: string, aspectValue: Aspect, styleId: string, seed: number, title: string, wanted: Quality = "standard") => {
       // Translates with Puter when signed in; otherwise the server translates a Hebrew prompt.
       let promptText = knownEnglish(text) ?? (await toEnglishPrompt(text));
       let translateTried = false;
       for (let attempt = 0; attempt < 3; attempt++) {
         const ok = await waitForFreeQuota(title);
         if (!ok) throw new ApiError(CANCEL_MESSAGE, "CANCELLED");
-        setStatus({ title, detail: "יוצר את התמונה…" });
+        setStatus({ title, detail: wanted === "standard" ? "יוצר את התמונה…" : `יוצר את התמונה באיכות ${qualityInfo(wanted).label}…` });
         try {
-          const result = await requestImage({ prompt: promptText, aspect: aspectValue, style: styleId, seed });
+          const result = await requestImage({ prompt: promptText, aspect: aspectValue, style: styleId, seed, quality: wanted });
           // An image from the server leaves the visitor's own allowance untouched, so no wait.
           if (result.provider === "visitor") {
             freeCooldownRef.current = Date.now() + 46_000;
@@ -340,6 +342,7 @@ export default function Page() {
         videoMode: videoEdit,
         seconds: duration,
         engine: fastEngine ? editEngine : "puter",
+        quality,
         // A new clip from an uploaded clip starts with a free edit of its first frame.
         videoEngine: freeVideo && (source.kind === "image" || fastEngine) ? videoEngine : "puter",
         onStep: (detail, progress) => {
@@ -366,6 +369,8 @@ export default function Page() {
         aiVideo: output === "video",
         edited: true,
         professionalPrompt: result.professionalPrompt,
+        quality: result.size && quality,
+        size: result.size,
       });
     } catch (err) {
       if (output === "video" && freeVideo && videoEngine === "free" && isFreeVideoDown(err)) setOfferPuter(true);
@@ -401,9 +406,15 @@ export default function Page() {
         const step = count > 1 ? ` ${i + 1} מתוך ${count}` : "";
 
         if (mode === "image") {
-          const result = await generateImageOnce(text, aspect, style, seed, `יוצר תמונה${step}`);
+          const result = await generateImageOnce(text, aspect, style, seed, `יוצר תמונה${step}`, fastEngine ? quality : "standard");
           if (cancelRef.current) break;
-          const blob = await fitToAspect(await dataUrlToBlob(result.dataUrl), aspect);
+          let blob = await dataUrlToBlob(result.dataUrl);
+          let size: [number, number] | undefined;
+          if (result.sized) ({ blob, size } = await resizeImage(blob, ...sizeFor(aspect, qualityInfo(quality).output)));
+          else blob = await fitToAspect(blob, aspect);
+          if (fastEngine && quality !== "standard" && !size) {
+            showToast("האיכות הגבוהה לא זמינה כרגע, אז התמונה נוצרה באיכות רגילה.");
+          }
           await addItem({
             kind: "image",
             prompt: text,
@@ -412,6 +423,8 @@ export default function Page() {
             blob,
             mime: blob.type || "image/jpeg",
             seed: result.seed,
+            quality: size && quality,
+            size,
           });
           continue;
         }
@@ -513,6 +526,8 @@ export default function Page() {
           onAspect={setAspect}
           style={style}
           onStyle={setStyle}
+          quality={quality}
+          onQuality={setQuality}
           motion={motion}
           onMotion={setMotion}
           duration={duration}

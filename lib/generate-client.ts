@@ -1,4 +1,5 @@
 import { aspectInfo, buildPrompt, type Aspect } from "./prompt";
+import type { Quality } from "./quality";
 import { knownEnglish } from "./translate";
 
 export class ApiError extends Error {
@@ -26,6 +27,8 @@ export type ImageResult = {
   sourceUrl: string;
   width: number;
   height: number;
+  /** Drawn in the requested HD size, and not by the standard engine. */
+  sized?: boolean;
 };
 
 async function post<T>(url: string, body: unknown): Promise<T> {
@@ -61,7 +64,7 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-type ImageRequest = { prompt: string; aspect: Aspect; style: string; seed: number };
+type ImageRequest = { prompt: string; aspect: Aspect; style: string; seed: number; quality?: Quality };
 
 /** Server first; when its shared free allowance is used up, the visitor's own. */
 export async function requestImage(body: ImageRequest): Promise<ImageResult> {
@@ -159,6 +162,41 @@ export async function fitToAspect(blob: Blob, aspect: Aspect): Promise<Blob> {
     return out && out.size ? out : blob;
   } catch {
     return blob;
+  } finally {
+    bmp.close();
+  }
+}
+
+/**
+ * Brings an image to an exact size: crops it to the ratio, keeping the largest centered area,
+ * and scales it. Without a height, the image keeps its own ratio and `width` is its long side.
+ */
+export async function resizeImage(blob: Blob, width: number, height?: number): Promise<{ blob: Blob; size: [number, number] }> {
+  const bmp = await createImageBitmap(blob);
+  try {
+    let w = width;
+    let h = height ?? width;
+    if (!height) {
+      const scale = width / Math.max(bmp.width, bmp.height);
+      w = Math.round(bmp.width * scale);
+      h = Math.round(bmp.height * scale);
+    }
+    if (bmp.width === w && bmp.height === h) return { blob, size: [w, h] };
+
+    const cover = Math.min(bmp.width / w, bmp.height / h);
+    const sw = w * cover;
+    const sh = h * cover;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, w, h);
+      const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.93));
+      if (out?.size) return { blob: out, size: [w, h] };
+    }
+    return { blob, size: [bmp.width, bmp.height] };
   } finally {
     bmp.close();
   }
