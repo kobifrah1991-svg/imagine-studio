@@ -3,6 +3,7 @@
 import type { Aspect } from "@/lib/prompt";
 import { aspectCss } from "@/lib/prompt";
 import type { StoredItem } from "@/lib/db";
+import { qualityInfo } from "@/lib/quality";
 import { downloadItem } from "@/lib/download";
 import { DownloadIcon, EditIcon, FilmIcon, TrashIcon } from "./icons";
 
@@ -116,6 +117,14 @@ export default function Gallery({ items, working, onDelete, onOpen, onAnimate, o
             <p title={item.prompt}>{item.prompt}</p>
             <span className="tag">
               {item.kind === "video" ? (item.edited ? "וידאו ערוך" : item.aiVideo ? "וידאו AI" : "וידאו מונפש") : item.edited ? "תמונה ערוכה" : "תמונה"} · {item.aspect}
+              {item.quality && item.size && (
+                <>
+                  {" · "}
+                  <bdi>
+                    {qualityInfo(item.quality).label} {item.size[0]}×{item.size[1]}
+                  </bdi>
+                </>
+              )}
             </span>
           </div>
         </article>
