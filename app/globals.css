@@ -854,3 +854,60 @@ button.card-media {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Uploaded file waiting to be edited */
+.composer.dragging {
+  border-color: #c9ceff;
+  border-style: dashed;
+}
+.upload {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.upload img {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.upload-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+}
+.upload-text span {
+  justify-self: start;
+  max-width: 100%;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toggle-chip:disabled,
+.icon-btn:disabled,
+.seg button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.lb-text {
+  flex: 1;
+  min-width: 0;
+}
+.lb-text details {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lb-text summary {
+  cursor: pointer;
+}
+.lb-text details p {
+  max-height: 120px;
+  overflow: auto;
+  text-align: left;
+  white-space: normal;
+}

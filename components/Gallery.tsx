@@ -4,7 +4,7 @@ import type { Aspect } from "@/lib/prompt";
 import { aspectCss } from "@/lib/prompt";
 import type { StoredItem } from "@/lib/db";
 import { downloadItem } from "@/lib/download";
-import { DownloadIcon, FilmIcon, TrashIcon } from "./icons";
+import { DownloadIcon, EditIcon, FilmIcon, TrashIcon } from "./icons";
 
 export type GalleryEntry = StoredItem & { url: string };
 
@@ -21,10 +21,12 @@ type GalleryProps = {
   onDelete: (id: string) => void;
   onOpen: (item: GalleryEntry) => void;
   onAnimate: (item: GalleryEntry) => void;
+  onEdit: (item: GalleryEntry) => void;
   canAnimate: boolean;
+  busy: boolean;
 };
 
-export default function Gallery({ items, working, onDelete, onOpen, onAnimate, canAnimate }: GalleryProps) {
+export default function Gallery({ items, working, onDelete, onOpen, onAnimate, onEdit, canAnimate, busy }: GalleryProps) {
   if (items.length === 0 && !working) return null;
 
   return (
@@ -77,6 +79,17 @@ export default function Gallery({ items, working, onDelete, onOpen, onAnimate, c
                   <FilmIcon size={16} />
                 </button>
               )}
+              {!busy && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="ערוך לפי הנחיות"
+                  aria-label="ערוך לפי הנחיות"
+                  onClick={() => onEdit(item)}
+                >
+                  <EditIcon size={16} />
+                </button>
+              )}
               <span className="grow" />
               <button
                 type="button"
@@ -102,7 +115,7 @@ export default function Gallery({ items, working, onDelete, onOpen, onAnimate, c
           <div className="card-foot">
             <p title={item.prompt}>{item.prompt}</p>
             <span className="tag">
-              {item.kind === "video" ? (item.aiVideo ? "וידאו AI" : "וידאו מונפש") : "תמונה"} · {item.aspect}
+              {item.kind === "video" ? (item.edited ? "וידאו ערוך" : item.aiVideo ? "וידאו AI" : "וידאו מונפש") : item.edited ? "תמונה ערוכה" : "תמונה"} · {item.aspect}
             </span>
           </div>
         </article>

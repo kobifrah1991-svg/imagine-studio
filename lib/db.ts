@@ -13,6 +13,10 @@ export type StoredItem = {
   motion?: string;
   durationMs?: number;
   aiVideo?: boolean;
+  /** Made from a file the user uploaded. */
+  edited?: boolean;
+  /** The English prompt the model received for an edit. */
+  professionalPrompt?: string;
 };
 
 const DB_NAME = "imagine-studio";
