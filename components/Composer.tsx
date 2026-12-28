@@ -31,6 +31,8 @@ export type ComposerProps = {
   upload: Upload | null;
   onFile: (file: File) => void;
   onRemoveUpload: () => void;
+  editEngine: "free" | "puter";
+  onEditEngine: (value: "free" | "puter") => void;
   videoEdit: "source" | "frame";
   onVideoEdit: (value: "source" | "frame") => void;
 };
@@ -62,6 +64,8 @@ export default function Composer(props: ComposerProps) {
     upload,
     onFile,
     onRemoveUpload,
+    editEngine,
+    onEditEngine,
     videoEdit,
     onVideoEdit,
   } = props;
@@ -107,8 +111,13 @@ export default function Composer(props: ComposerProps) {
       ? "תאר תמונה… למשל: שועל אדום בשלג בשעת שקיעה"
       : "תאר סצנה לסרטון… למשל: גלים נשברים על צוק בזריחה";
 
+  const canPickEngine = fastEngine && upload?.kind === "image" && mode === "image";
+
   let hint: string;
-  if (upload) {
+  if (canPickEngine && editEngine === "free") {
+    hint =
+      "עריכה חינמית בלי התחברות, במכסה יומית משותפת לכל המבקרים. ההנחיות בעברית הופכות לפרומפט מקצועי באנגלית לפי התמונה. המודל מקבל עותק מוקטן, ולכן פרטים קטנים ופנים עלולים להשתנות. לדיוק גבוה יותר בחר Puter. התמונה נשלחת ל-Cloudflare.";
+  } else if (upload) {
     const cost =
       upload.kind === "video" && videoEdit === "source"
         ? "עריכת הסרטון עצמו (עד 10 שניות) היא בתשלום: Puter דורש יתרה של כ-4$, והמכסה החינמית לא מספיקה."
@@ -231,6 +240,20 @@ export default function Composer(props: ComposerProps) {
               </button>
             ))}
           </div>
+        )}
+
+        {canPickEngine && (
+          <label className="field">
+            <span className="field-label">מנוע</span>
+            <select
+              value={editEngine}
+              onChange={(e) => onEditEngine(e.target.value as "free" | "puter")}
+              aria-label="מנוע עריכת התמונה"
+            >
+              <option value="free">חינם · Cloudflare</option>
+              <option value="puter">מדויק · Puter</option>
+            </select>
+          </label>
         )}
 
         {upload?.kind === "video" && (

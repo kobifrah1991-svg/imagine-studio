@@ -54,6 +54,7 @@ export default function Page() {
   const [toast, setToast] = useState<{ id: number; msg: string } | null>(null);
   const [canAnimate, setCanAnimate] = useState(true);
   const [upload, setUpload] = useState<Upload | null>(null);
+  const [editEngine, setEditEngine] = useState<"free" | "puter">("free");
   const [videoEdit, setVideoEdit] = useState<"source" | "frame">("source");
 
   const busyRef = useRef(false);
@@ -317,6 +318,7 @@ export default function Page() {
         output,
         videoMode: videoEdit,
         seconds: duration,
+        engine: fastEngine ? editEngine : "puter",
         onStep: (detail) => {
           if (!stopped.value) setStatus({ title, detail });
         },
@@ -504,6 +506,8 @@ export default function Page() {
           upload={upload}
           onFile={handleFile}
           onRemoveUpload={() => setUpload(null)}
+          editEngine={editEngine}
+          onEditEngine={setEditEngine}
           videoEdit={videoEdit}
           onVideoEdit={setVideoEdit}
         />
