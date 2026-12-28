@@ -15,10 +15,14 @@ type PuterVideo = {
   getAttribute?: (name: string) => string | null;
 };
 
-type Puter = {
+export type Puter = {
   ai?: {
+    txt2img?: (options: Record<string, unknown>) => Promise<{ src?: string } | string>;
     txt2vid?: (options: Record<string, unknown>) => Promise<PuterVideo | string>;
-    chat?: (prompt: string, options?: Record<string, unknown>) => Promise<unknown>;
+    chat?: {
+      (prompt: string, options?: Record<string, unknown>): Promise<unknown>;
+      (prompt: string, media: File, testMode: boolean, options?: Record<string, unknown>): Promise<unknown>;
+    };
   };
   auth?: { isSignedIn?: () => boolean; signIn?: () => Promise<unknown> };
   net?: { fetch?: (url: string, init?: RequestInit) => Promise<Response> };
@@ -80,8 +84,8 @@ function asMp4(blob: Blob, declaredMime: string | null): Blob {
   return new Blob([blob], { type });
 }
 
-/** Reads the finished clip from the provider address, directly or through Puter's relay. */
-async function blobFromSource(src: string, puter: Puter, declaredMime: string | null): Promise<Blob> {
+/** Reads a finished file from the provider address, directly or through Puter's relay. */
+export async function readRemote(src: string, puter: Puter): Promise<Blob | null> {
   let blob: Blob | null = null;
 
   if (src.startsWith("data:")) {
@@ -106,7 +110,11 @@ async function blobFromSource(src: string, puter: Puter, declaredMime: string | 
       }
     }
   }
+  return blob;
+}
 
+async function blobFromSource(src: string, puter: Puter, declaredMime: string | null): Promise<Blob> {
+  const blob = await readRemote(src, puter);
   if (!blob || !blob.size) {
     throw new AiVideoError("הווידאו נוצר אבל לא ניתן היה להוריד אותו.", "DOWNLOAD_FAILED");
   }
@@ -159,7 +167,7 @@ const translations = new Map<string, string>();
 
 type ChatReply = { text?: unknown; message?: { content?: unknown } };
 
-function replyText(reply: unknown): string {
+export function replyText(reply: unknown): string {
   if (typeof reply === "string") return reply;
   const r = (reply && typeof reply === "object" ? reply : {}) as ChatReply;
   let content: unknown = r.text ?? r.message?.content ?? "";
@@ -219,7 +227,7 @@ export type AiVideoOptions = {
   image?: Blob;
 };
 
-function newClipPath(): string {
+export function newClipPath(): string {
   return `clips/imagine-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.mp4`;
 }
 
@@ -255,6 +263,15 @@ async function generateWithSize(puter: Puter, opts: AiVideoOptions, size: string
     throw toAiVideoError(err);
   }
 
+  return collectClip(puter, result, path);
+}
+
+/** Reads the clip Puter saved at "path" (then deletes that copy), or the provider address. */
+export async function collectClip(
+  puter: Puter,
+  result: PuterVideo | string,
+  path: string,
+): Promise<{ blob: Blob; mime: string }> {
   const declared = typeof result === "string" ? null : (result.getAttribute?.("data-mime-type") ?? null);
   let blob: Blob | null = null;
 
@@ -278,19 +295,16 @@ async function generateWithSize(puter: Puter, opts: AiVideoOptions, size: string
   return { blob: clip, mime: clip.type };
 }
 
-/**
- * Makes a real AI video with Puter.js (no API key). Uses the free monthly Puter allowance
- * of the signed-in user; asks the user to sign in the first time.
- */
-export async function generateAiVideo(opts: AiVideoOptions): Promise<{ blob: Blob; mime: string }> {
+/** Loads Puter and asks the user to sign in the first time. */
+export async function ensurePuterSignIn(): Promise<Puter> {
   const puter = await waitForPuter();
   if (!puter?.ai?.txt2vid) {
-    throw new AiVideoError("שירות הווידאו החינמי (Puter) לא נטען. בדוק את החיבור לאינטרנט.", "UNAVAILABLE");
+    throw new AiVideoError("שירות ה-AI (Puter) לא נטען. בדוק את החיבור לאינטרנט.", "UNAVAILABLE");
   }
 
   if (puter.auth?.isSignedIn && !puter.auth.isSignedIn()) {
     if (!puter.auth.signIn) {
-      throw new AiVideoError("צריך להתחבר לחשבון Puter כדי ליצור וידאו AI.", "AUTH_REQUIRED");
+      throw new AiVideoError("צריך להתחבר לחשבון Puter כדי להשתמש ב-AI.", "AUTH_REQUIRED");
     }
     try {
       await puter.auth.signIn();
@@ -299,5 +313,13 @@ export async function generateAiVideo(opts: AiVideoOptions): Promise<{ blob: Blo
     }
   }
 
-  return generateWithSize(puter, opts, AI_VIDEO_SIZE);
+  return puter;
+}
+
+/**
+ * Makes a real AI video with Puter.js (no API key). Uses the free monthly Puter allowance
+ * of the signed-in user.
+ */
+export async function generateAiVideo(opts: AiVideoOptions): Promise<{ blob: Blob; mime: string }> {
+  return generateWithSize(await ensurePuterSignIn(), opts, AI_VIDEO_SIZE);
 }

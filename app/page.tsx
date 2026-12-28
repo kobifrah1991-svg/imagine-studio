@@ -8,6 +8,7 @@ import { CANCEL_MESSAGE, canRenderVideo, renderMotionVideo } from "@/lib/animate
 import { AiVideoError, generateAiVideo, toEnglishPrompt } from "@/lib/ai-video";
 import { loadAll, removeItem, saveItem, type StoredItem } from "@/lib/db";
 import { downloadItem } from "@/lib/download";
+import { editUpload, readUpload, type Upload } from "@/lib/edit";
 import { ApiError, dataUrlToBlob, fitToAspect, requestImage } from "@/lib/generate-client";
 import { buildPrompt, type Aspect, type Mode, type Motion } from "@/lib/prompt";
 import { knownEnglish, translateInBrowser } from "@/lib/translate";
@@ -52,6 +53,8 @@ export default function Page() {
   const [view, setView] = useState<GalleryEntry | null>(null);
   const [toast, setToast] = useState<{ id: number; msg: string } | null>(null);
   const [canAnimate, setCanAnimate] = useState(true);
+  const [upload, setUpload] = useState<Upload | null>(null);
+  const [videoEdit, setVideoEdit] = useState<"source" | "frame">("source");
 
   const busyRef = useRef(false);
   const cancelRef = useRef(false);
@@ -277,9 +280,82 @@ export default function Page() {
     [addItem, aiVideo, duration, motion, runAiVideo, showToast],
   );
 
+  const handleFile = async (file: File) => {
+    if (busyRef.current) return;
+    try {
+      const next = await readUpload(file);
+      setUpload(next);
+      setMode(next.kind);
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "לא ניתן לקרוא את הקובץ.");
+    }
+  };
+
+  /** Continues from something in the gallery, the same way as from an uploaded file. */
+  const handleEditItem = async (item: GalleryEntry) => {
+    const type = (item.mime || item.blob.type).split(";")[0];
+    await handleFile(new File([item.blob], item.prompt.slice(0, 60), { type }));
+    setPrompt("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.querySelector<HTMLTextAreaElement>(".prompt-input")?.focus({ preventScroll: true });
+  };
+
+  const handleEdit = async (source: Upload, text: string) => {
+    busyRef.current = true;
+    cancelRef.current = false;
+    setBusy(true);
+    setWorkingAspect(source.aspect);
+    const output = source.kind === "video" ? "video" : mode;
+    const title = source.kind === "video" ? "עורך וידאו" : output === "image" ? "עורך תמונה" : "מנפיש תמונה";
+    // The services cannot be interrupted, so "stop" frees the screen and drops the late result.
+    const stopped = { value: false };
+    try {
+      const work = editUpload({
+        upload: source,
+        instruction: text,
+        style,
+        output,
+        videoMode: videoEdit,
+        seconds: duration,
+        onStep: (detail) => {
+          if (!stopped.value) setStatus({ title, detail });
+        },
+        isCancelled: () => stopped.value,
+      });
+      work.catch(() => {
+        /* reported below unless the user stopped */
+      });
+      const cancelled = (async () => {
+        while (!cancelRef.current && busyRef.current) await sleep(200);
+        return null;
+      })();
+      const result = await Promise.race([work, cancelled]);
+      if (!result) return;
+      await addItem({
+        kind: output,
+        prompt: text,
+        aspect: source.aspect,
+        style,
+        blob: result.blob,
+        mime: result.mime,
+        aiVideo: output === "video",
+        edited: true,
+        professionalPrompt: result.professionalPrompt,
+      });
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "העריכה נכשלה. נסה שוב.");
+    } finally {
+      stopped.value = true;
+      busyRef.current = false;
+      setBusy(false);
+      setStatus(null);
+    }
+  };
+
   const handleGenerate = async () => {
     const text = prompt.trim();
     if (!text || busyRef.current) return;
+    if (upload) return handleEdit(upload, text);
 
     const useAiVideo = mode === "video" && aiVideo;
     if (mode === "video" && !useAiVideo && !canRenderVideo()) {
@@ -398,7 +474,7 @@ export default function Page() {
         {items.length === 0 && !busy && (
           <section className="hero">
             <h1>מה תיצור היום?</h1>
-            <p>תמונות וסרטונים מפרומפט אחד, בלי הגבלה על כמות היצירות.</p>
+            <p>תמונות וסרטונים מפרומפט אחד, או עריכה של תמונה וסרטון שלך לפי הנחיות בעברית.</p>
           </section>
         )}
 
@@ -425,15 +501,22 @@ export default function Page() {
           aiVideo={aiVideo}
           onAiVideo={setAiVideo}
           canAnimate={canAnimate}
+          upload={upload}
+          onFile={handleFile}
+          onRemoveUpload={() => setUpload(null)}
+          videoEdit={videoEdit}
+          onVideoEdit={setVideoEdit}
         />
 
-        <div className="suggestions">
-          {SUGGESTIONS.map((s) => (
-            <button key={s} type="button" className="chip-s" onClick={() => setPrompt(s)}>
-              {s}
-            </button>
-          ))}
-        </div>
+        {!upload && (
+          <div className="suggestions">
+            {SUGGESTIONS.map((s) => (
+              <button key={s} type="button" className="chip-s" onClick={() => setPrompt(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
 
         <Gallery
           items={items}
@@ -441,7 +524,9 @@ export default function Page() {
           onDelete={handleDelete}
           onOpen={setView}
           onAnimate={(item) => animateImage(item.blob, item.prompt, item.aspect, item.style)}
+          onEdit={handleEditItem}
           canAnimate={canAnimate && !busy}
+          busy={busy}
         />
       </main>
 
@@ -465,7 +550,15 @@ export default function Page() {
               )}
             </div>
             <div className="lb-bar">
-              <p>{view.prompt}</p>
+              <div className="lb-text">
+                <p>{view.prompt}</p>
+                {view.professionalPrompt && (
+                  <details>
+                    <summary>הפרומפט המקצועי</summary>
+                    <p dir="ltr">{view.professionalPrompt}</p>
+                  </details>
+                )}
+              </div>
               <div className="lb-actions">
                 {view.kind === "image" && canAnimate && (
                   <button

@@ -79,6 +79,25 @@ export function TrashIcon(props: IconProps) {
   );
 }
 
+export function EditIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5 19l.9-3.8L16.2 4.9a1.6 1.6 0 012.3 0l.6.6a1.6 1.6 0 010 2.3L8.8 18.1 5 19z" />
+      <path d="M14 7l3 3" />
+    </Svg>
+  );
+}
+
+export function UploadIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 16V5" />
+      <path d="M7.5 9.5L12 5l4.5 4.5" />
+      <path d="M5 20h14" />
+    </Svg>
+  );
+}
+
 export function XIcon(props: IconProps) {
   return (
     <Svg {...props}>
