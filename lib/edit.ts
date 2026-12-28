@@ -1,8 +1,11 @@
 import {
   AiVideoError,
   collectClip,
+  creditsLeft,
   ensurePuterSignIn,
+  fundsError,
   generateAiVideo,
+  MIN_CLIP_CREDITS,
   newClipPath,
   readRemote,
   replyText,
@@ -16,6 +19,8 @@ import { translateInBrowser } from "./translate";
 const IMAGE_EDIT_MODEL = "gemini-nano-banana-2.1";
 /** Edits the uploaded clip itself. Puter holds about $3.63 before it starts. */
 const VIDEO_EDIT_MODEL = "gemini-omni-1.2-flash";
+/** One image edit in Puter credits, as charged. */
+const IMAGE_EDIT_CREDITS = 240;
 const PROMPT_MODEL = "gpt-5-nano";
 const PROMPT_TIMEOUT_MS = 25_000;
 
@@ -198,15 +203,15 @@ async function professionalPrompt(puter: Puter, instruction: string, upload: Upl
   return KEEP[task] + english;
 }
 
-function editError(err: unknown, what: "image" | "video"): AiVideoError {
+async function editError(err: unknown, what: "image" | "video", puter: Puter): Promise<AiVideoError> {
   const error = toAiVideoError(err);
-  if (error.code === "insufficient_funds" || /insufficient/i.test(error.message) || /יתרה/.test(error.message)) {
-    return new AiVideoError(
-      what === "image"
-        ? "אין מספיק יתרה בחשבון Puter לעריכת התמונה."
-        : "עריכת הסרטון עצמו דורשת יתרה של כ-4$ בחשבון Puter. בלי יתרה אפשר לבחור \"סרטון חדש מהפריים הראשון\".",
-      "insufficient_funds",
-    );
+  if (error.code === "insufficient_funds") {
+    return what === "image"
+      ? fundsError(`לעריכת תמונה נדרשות כ-${IMAGE_EDIT_CREDITS}`, await creditsLeft(puter))
+      : new AiVideoError(
+          "עריכת הסרטון עצמו דורשת יתרה בתשלום של כ-4$ בחשבון Puter. אפשר לבחור במקום זה \"סרטון חדש מהפריים הראשון\".",
+          "insufficient_funds",
+        );
   }
   if (what === "image" && error.message.includes("וידאו")) {
     return new AiVideoError("עריכת התמונה נכשלה. נסה שוב, או נסח את הבקשה אחרת.", error.code);
@@ -223,7 +228,7 @@ async function runImageEdit(puter: Puter, image: Blob, prompt: string): Promise<
     if (!blob?.size) throw new AiVideoError("לא התקבלה תמונה מהמודל. נסה שוב.", "EMPTY");
     return blob;
   } catch (err) {
-    throw editError(err, "image");
+    throw await editError(err, "image", puter);
   }
 }
 
@@ -239,7 +244,7 @@ async function runVideoEdit(puter: Puter, upload: Upload, prompt: string): Promi
     });
     return await collectClip(puter, result, path);
   } catch (err) {
-    throw editError(err, "video");
+    throw await editError(err, "video", puter);
   }
 }
 
@@ -271,6 +276,13 @@ export async function editUpload(opts: EditOptions): Promise<EditResult | null> 
 
   const task: Task = output === "image" ? "edit-image" : upload.kind === "image" ? "animate" : "edit-video";
   const fromFrame = task === "edit-video" && opts.videoMode === "frame";
+  if (fromFrame) {
+    // Two paid steps: do not spend credits on the frame when the clip cannot follow.
+    const need = IMAGE_EDIT_CREDITS + MIN_CLIP_CREDITS;
+    const left = await creditsLeft(puter);
+    if (left !== null && left < need) throw fundsError(`לסרטון חדש מהפריים הראשון נדרשות כ-${need}`, left);
+    if (isCancelled()) return null;
+  }
   onStep("כותב פרומפט מקצועי לפי ההנחיות והקובץ…");
   const instruction = buildPrompt(opts.instruction, opts.style);
   const prompt = await professionalPrompt(puter, instruction, upload, fromFrame ? "edit-image" : task);
