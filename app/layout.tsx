@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Imagine Studio — יצירת תמונות ווידאו",
-  description: "יוצרים תמונות וסרטונים מפרומפט אחד, בסגנון Grok Imagine, ועורכים תמונות וסרטונים לפי הנחיות בעברית. בחינם, במכסה יומית.",
+  description: "יוצרים תמונות וסרטונים מפרומפט אחד, ועורכים תמונות וסרטונים לפי הנחיות בעברית. בחינם, במכסה יומית.",
 };
 
 export const viewport: Viewport = {

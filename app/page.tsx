@@ -495,7 +495,6 @@ export default function Page() {
             <SparklesIcon size={18} />
           </span>
           <span className="brand-name">Imagine Studio</span>
-          <span className="brand-tag">בסגנון Grok</span>
         </div>
         <div className={`mode-pill ${fastEngine || hasKey ? "on" : ""}`}>
           <span className="dot" />
