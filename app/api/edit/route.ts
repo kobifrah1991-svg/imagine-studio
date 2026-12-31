@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { STYLES, buildPrompt } from "@/lib/prompt";
+import { overLimit } from "@/lib/rate-limit";
 import { fromOtherSite } from "@/lib/same-origin";
 import { cloudflareAi, imageMime, writePrompt } from "@/lib/server-prompt";
 
@@ -24,6 +25,7 @@ function side(value: FormDataEntryValue | null): number {
 /** Edits an uploaded image with Cloudflare Workers AI, on the site's free daily allowance. */
 export async function POST(req: Request) {
   if (fromOtherSite(req)) return jsonError(403, "FORBIDDEN", "בקשה לא מורשית.");
+  if (overLimit(req, "edit", 30, 3_600_000)) return jsonError(429, "BUSY", "יותר מדי עריכות בזמן קצר. נסה שוב מאוחר יותר.");
 
   const ai = cloudflareAi();
   if (!ai) return jsonError(503, "NOT_CONFIGURED", "העריכה החינמית לא מופעלת באתר כרגע.");

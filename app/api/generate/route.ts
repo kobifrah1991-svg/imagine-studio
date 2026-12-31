@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ASPECTS, STYLES, buildPrompt, type Aspect } from "@/lib/prompt";
 import { qualityInfo, sizeFor } from "@/lib/quality";
+import { overLimit } from "@/lib/rate-limit";
 import { fromOtherSite } from "@/lib/same-origin";
 import { cloudflareAi, imageMime } from "@/lib/server-prompt";
 import { translateOnServer } from "@/lib/translate";
@@ -107,6 +108,8 @@ async function requestSizedImage(
 
 export async function POST(req: Request) {
   if (fromOtherSite(req)) return jsonError(403, "FORBIDDEN", "בקשה לא מורשית.");
+  const wait = overLimit(req, "generate", 60, 3_600_000);
+  if (wait) return jsonError(429, "RATE_LIMIT", "יותר מדי תמונות בזמן קצר. נסה שוב מאוחר יותר.", wait);
 
   let body: { prompt?: unknown; aspect?: unknown; style?: unknown; seed?: unknown; quality?: unknown };
   try {

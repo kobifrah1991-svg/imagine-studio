@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dropFrame, saveFrame } from "@/lib/frames";
 import { ASPECTS, STYLES, buildPrompt } from "@/lib/prompt";
+import { overLimit } from "@/lib/rate-limit";
 import { fromOtherSite } from "@/lib/same-origin";
 import { writePrompt } from "@/lib/server-prompt";
 import { translateOnServer } from "@/lib/translate";
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
   if (fromOtherSite(req)) return otherSite();
   const key = apiKey();
   if (!key) return notConfigured();
+  if (overLimit(req, "video", 15, 3_600_000)) return jsonError(429, "LIMIT", "יותר מדי סרטונים בזמן קצר. נסה שוב מאוחר יותר.");
 
   let form: FormData;
   try {
@@ -117,7 +119,7 @@ export async function POST(req: Request) {
 
 function publicOrigin(req: Request): string {
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (!host) return new URL(req.url).origin;
+  if (!host || !/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return new URL(req.url).origin;
   return `${/^(localhost|127\.)/.test(host) ? "http" : "https"}://${host}`;
 }
 
@@ -160,6 +162,7 @@ export async function GET(req: Request) {
   if (!query.has("file")) return NextResponse.json({ ok: true, done: true, progress: 100 });
 
   // The clip's own address may refuse browser reads, so it goes through the site.
+  if (!task.url.startsWith("https://")) return jsonError(502, "DOWNLOAD_FAILED", "הסרטון נוצר אבל ההורדה שלו נכשלה. נסה שוב.");
   const clip = await fetch(task.url, { cache: "no-store" }).catch(() => null);
   if (!clip?.ok || !clip.body) return jsonError(502, "DOWNLOAD_FAILED", "הסרטון נוצר אבל ההורדה שלו נכשלה. נסה שוב.");
   const type = clip.headers.get("content-type") ?? "";
